@@ -33,21 +33,32 @@ let cssHeight = 0;
 let sourceImage = null;
 let backgroundColor = null;
 
+// sourceImage бывает либо <img> (обычные PNG/JPG), либо служебный <canvas>
+// с текущим кадром GIF — у них по-разному хранится истинное разрешение.
+function getSourceSize(source) {
+    if (source instanceof HTMLCanvasElement) {
+        return { w: source.width, h: source.height };
+    }
+    return { w: source.naturalWidth, h: source.naturalHeight };
+}
+
 // Берёт цвет фона из углов картинки (для JPG/непрозрачных PNG без альфы),
 // чтобы можно было вырезать силуэт даже без прозрачности.
 function sampleBackgroundColor(image) {
+    const { w, h } = getSourceSize(image);
+
     const probe = document.createElement('canvas');
-    probe.width = image.width;
-    probe.height = image.height;
+    probe.width = w;
+    probe.height = h;
     const probeCtx = probe.getContext('2d');
     probeCtx.drawImage(image, 0, 0);
 
-    const size = Math.max(4, Math.round(Math.min(image.width, image.height) * 0.03));
+    const size = Math.max(4, Math.round(Math.min(w, h) * 0.03));
     const corners = [
         [0, 0],
-        [image.width - size, 0],
-        [0, image.height - size],
-        [image.width - size, image.height - size],
+        [w - size, 0],
+        [0, h - size],
+        [w - size, h - size],
     ];
 
     let r = 0, g = 0, b = 0, count = 0;
@@ -79,7 +90,8 @@ function buildPixelData() {
     off.height = rows;
     const offCtx = off.getContext('2d');
 
-    const imgRatio = sourceImage.width / sourceImage.height;
+    const { w: naturalWidth, h: naturalHeight } = getSourceSize(sourceImage);
+    const imgRatio = naturalWidth / naturalHeight;
 
     // Всегда на всю ширину — по вертикали центрируем в пределах rows (лишнее
     // сверху/снизу обрежется, canvas клипует сам).
@@ -88,7 +100,7 @@ function buildPixelData() {
     const dx = 0;
     const dy = (rows - dh) / 2;
 
-    offCtx.drawImage(sourceImage, 0, 0, sourceImage.width, sourceImage.height, dx, dy, dw, dh);
+    offCtx.drawImage(sourceImage, 0, 0, naturalWidth, naturalHeight, dx, dy, dw, dh);
     const { data } = offCtx.getImageData(0, 0, cols, rows);
 
     const grid = [];
@@ -188,29 +200,86 @@ function draw() {
     }
 }
 
-function animate() {
+// Для GIF: список уже раскодированных кадров (см. gif.js) — каждый кадр это
+// готовый ImageData, плюс собственный canvas, куда мы их по очереди выводим
+// (именно этот canvas и служит sourceImage для остального кода).
+let gifFrames = null;
+let gifFrameIndex = 0;
+let gifElapsedInFrame = 0;
+let gifCanvas = null;
+let gifCtx = null;
+let lastTimestamp = 0;
+
+function advanceGif(dt) {
+    if (!gifFrames || gifFrames.length <= 1) return;
+
+    gifElapsedInFrame += dt;
+    let advanced = false;
+
+    while (gifElapsedInFrame >= gifFrames[gifFrameIndex].delay) {
+        gifElapsedInFrame -= gifFrames[gifFrameIndex].delay;
+        gifFrameIndex = (gifFrameIndex + 1) % gifFrames.length;
+        advanced = true;
+    }
+
+    if (advanced) {
+        gifCtx.putImageData(gifFrames[gifFrameIndex].imageData, 0, 0);
+        pixelData = buildPixelData();
+    }
+}
+
+function animate(timestamp) {
     offset += speed;
+
+    const dt = lastTimestamp ? timestamp - lastTimestamp : 0;
+    lastTimestamp = timestamp;
+    advanceGif(dt);
+
     draw();
     requestAnimationFrame(animate);
 }
 
 function start() {
     resizeCanvas();
-    animate();
+    requestAnimationFrame(animate);
 }
 
-const img = new Image();
-img.onload = () => {
-    sourceImage = img;
-    backgroundColor = sampleBackgroundColor(img);
+function onSourceReady(source) {
+    sourceImage = source;
+    backgroundColor = sampleBackgroundColor(source);
     start();
-};
-img.onerror = () => {
-    // Картинки нет рядом со скриптом — просто едет фон из "MIKU" без силуэта.
-    start();
-};
+}
+
 // ?v=... — чтобы браузер не подсовывал закэшированную старую картинку,
-// если файл miku.png заменили, а адрес страницы остался тем же.
-img.src = `${IMAGE_SRC}?v=${Date.now()}`;
+// если файл картинки заменили, а адрес страницы остался тем же.
+const srcWithCacheBust = `${IMAGE_SRC}?v=${Date.now()}`;
+
+if (/\.gif(\?|$)/i.test(IMAGE_SRC)) {
+    fetch(srcWithCacheBust)
+        .then((res) => {
+            if (!res.ok) throw new Error('image not found');
+            return res.arrayBuffer();
+        })
+        .then((buf) => {
+            const gif = decodeGif(buf);
+            gifFrames = gif.frames;
+            gifCanvas = document.createElement('canvas');
+            gifCanvas.width = gif.width;
+            gifCanvas.height = gif.height;
+            gifCtx = gifCanvas.getContext('2d');
+            gifCtx.putImageData(gifFrames[0].imageData, 0, 0);
+            onSourceReady(gifCanvas);
+        })
+        .catch(() => {
+            // Картинки нет или GIF не удалось разобрать — просто едет фон из
+            // текста без силуэта.
+            start();
+        });
+} else {
+    const img = new Image();
+    img.onload = () => onSourceReady(img);
+    img.onerror = () => start();
+    img.src = srcWithCacheBust;
+}
 
 window.addEventListener('resize', resizeCanvas);
