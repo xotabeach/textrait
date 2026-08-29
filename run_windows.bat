@@ -4,6 +4,13 @@ cd /d "%~dp0"
 set PORT=8080
 set TEXT=%1
 if "%TEXT%"=="" set TEXT=MIKU
+set ROWS=%2
+if "%ROWS%"=="" set ROWS=25
+
+REM Если с прошлого запуска остался висеть сервер на этом порту — гасим его.
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr :%PORT% ^| findstr LISTENING') do (
+    taskkill /F /PID %%p >nul 2>nul
+)
 
 where python >nul 2>nul
 if %errorlevel%==0 (
@@ -13,7 +20,7 @@ if %errorlevel%==0 (
 )
 
 timeout /t 1 /nobreak >nul
-start "" "http://localhost:%PORT%/index.html?text=%TEXT%"
+start "" "http://localhost:%PORT%/index.html?text=%TEXT%&rows=%ROWS%"
 
 echo Сервер запущен в отдельном окне. Закрой его, чтобы остановить.
 pause

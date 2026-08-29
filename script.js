@@ -1,18 +1,19 @@
 const IMAGE_SRC = 'miku.png';
 // Фиксированный масштаб символа в пикселях — это и есть "разрешение". Не зависит
 // ни от размера окна, ни от количества строк: буквы всегда одного размера.
-const CHAR_PX = 14;
-// Сколько строк максимум показываем по высоте. Если по CHAR_PX влезает больше —
-// лишнее не рисуется, а остаётся чёрным полем сверху и снизу (блок центрируется).
-const MAX_ROWS = 25;
+const CHAR_PX = 13;
 const DARK_THRESHOLD = 40;
 const BG_COLOR_THRESHOLD = 40;
 
-// Текст можно переопределить через ?text=... в URL (так его передают лаунчеры
-// run_mac.command / run_windows.bat). По умолчанию — MIKU.
+// Текст и высоту (кол-во строк) можно переопределить через ?text=...&rows=... в URL
+// (так их передают лаунчеры run_mac.command / run_windows.bat своими аргументами).
 const params = new URLSearchParams(location.search);
 const customText = (params.get('text') || 'MIKU').trim().toUpperCase();
 const textPattern = `${customText} `;
+
+// Сколько строк максимум показываем по высоте. Если по CHAR_PX влезает больше —
+// лишнее не рисуется, а остаётся чёрным полем сверху и снизу (блок центрируется).
+const MAX_ROWS = parseInt(params.get('rows'), 10) || 25;
 let offset = 0;
 const speed = 0.15;
 
@@ -208,6 +209,8 @@ img.onerror = () => {
     // Картинки нет рядом со скриптом — просто едет фон из "MIKU" без силуэта.
     start();
 };
-img.src = IMAGE_SRC;
+// ?v=... — чтобы браузер не подсовывал закэшированную старую картинку,
+// если файл miku.png заменили, а адрес страницы остался тем же.
+img.src = `${IMAGE_SRC}?v=${Date.now()}`;
 
 window.addEventListener('resize', resizeCanvas);
