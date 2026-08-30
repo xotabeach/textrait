@@ -6,10 +6,62 @@
 <style>
   html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
   canvas { display: block; }
+
+  #settingsToggle {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 2;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #settingsToggle:hover { background: rgba(255, 255, 255, 0.22); }
+
+  #settingsPanel {
+    position: fixed;
+    right: 12px;
+    bottom: 52px;
+    z-index: 2;
+    width: 220px;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(20, 20, 20, 0.85);
+    color: #eee;
+    font: 12px/1.4 -apple-system, 'Courier New', monospace;
+  }
+  #settingsPanel label {
+    display: block;
+    margin-bottom: 8px;
+  }
+  #settingsPanel input {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 2px;
+  }
 </style>
 </head>
 <body>
 <canvas id="wallpaper"></canvas>
+
+<button id="settingsToggle" title="Настройки">⚙</button>
+<div id="settingsPanel" hidden>
+  <label>Картинка или GIF
+    <input type="file" id="imageInput" accept="image/*,.gif">
+  </label>
+  <label>Строк по высоте
+    <input type="number" id="rowsInput" min="1" step="1">
+  </label>
+  <label>Скорость текста
+    <input type="number" id="speedInput" min="0" step="0.01">
+  </label>
+</div>
+
 <script src="gif.js"></script>
 <script src="script.js"></script>
 </body>

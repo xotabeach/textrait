@@ -1,21 +1,34 @@
-const IMAGE_SRC = 'miku.png';
+// Текст, высоту, путь к картинке и т.д. можно переопределить через параметры в URL
+// (так их передают лаунчеры run_mac.command / run_windows.bat своими аргументами).
+const params = new URLSearchParams(location.search);
+
+// Путь к картинке или GIF — ?image=имя_файла.gif. По умолчанию miku.png. GIF
+// определяется по расширению .gif в этом же имени.
+const IMAGE_SRC = params.get('image') || 'miku.png';
+
 // Фиксированный масштаб символа в пикселях — это и есть "разрешение". Не зависит
 // ни от размера окна, ни от количества строк: буквы всегда одного размера.
 const CHAR_PX = 13;
 const DARK_THRESHOLD = 40;
 const BG_COLOR_THRESHOLD = 40;
 
-// Текст и высоту (кол-во строк) можно переопределить через ?text=...&rows=... в URL
-// (так их передают лаунчеры run_mac.command / run_windows.bat своими аргументами).
-const params = new URLSearchParams(location.search);
 const customText = (params.get('text') || 'MIKU').trim().toUpperCase();
 const textPattern = `${customText} `;
 
 // Сколько строк максимум показываем по высоте. Если по CHAR_PX влезает больше —
 // лишнее не рисуется, а остаётся чёрным полем сверху и снизу (блок центрируется).
-const MAX_ROWS = parseInt(params.get('rows'), 10) || 25;
+// let, а не const — можно менять на лету через панель настроек.
+let MAX_ROWS = parseInt(params.get('rows'), 10) || 25;
+
+// Три режима вписывания картинки в сетку:
+// 'crop' (по умолчанию) — всегда на всю ширину экрана, лишнее по высоте обрезается.
+// 'fit'  — картинка целиком под доступную высоту (rows), без обрезки; ширина может
+//          выйти за пределы экрана у широких картинок (это ожидаемо).
+// 'fill' — как Fill в Figma: всегда заполняет весь кадр без чёрных полей, обрезается
+//          та сторона, которая лишняя при данных пропорциях (сочетание crop и fit).
+const FIT_MODE = (params.get('fit') || 'crop').toLowerCase();
 let offset = 0;
-const speed = 0.15;
+let speed = parseFloat(params.get('speed')) || 0.15;
 
 const canvas = document.getElementById('wallpaper');
 const ctx = canvas.getContext('2d');
@@ -93,12 +106,36 @@ function buildPixelData() {
     const { w: naturalWidth, h: naturalHeight } = getSourceSize(sourceImage);
     const imgRatio = naturalWidth / naturalHeight;
 
-    // Всегда на всю ширину — по вертикали центрируем в пределах rows (лишнее
-    // сверху/снизу обрежется, canvas клипует сам).
-    const dw = cols;
-    const dh = cols / imgRatio;
-    const dx = 0;
-    const dy = (rows - dh) / 2;
+    let dw, dh, dx, dy;
+    if (FIT_MODE === 'fit') {
+        // Эксперимент: масштаб под доступную высоту целиком, без обрезки —
+        // ширина при этом может выйти за пределы экрана у широких картинок.
+        dh = rows;
+        dw = rows * imgRatio;
+        dx = (cols - dw) / 2;
+        dy = 0;
+    } else if (FIT_MODE === 'fill') {
+        // Как Fill в Figma (object-fit: cover): картинка ВСЕГДА заполняет весь
+        // доступный кадр без чёрных полей — обрезается та сторона (ширина или
+        // высота), которая "лишняя" при данных пропорциях картинки и экрана.
+        const gridRatio = cols / rows;
+        if (imgRatio > gridRatio) {
+            dh = rows;
+            dw = rows * imgRatio;
+        } else {
+            dw = cols;
+            dh = cols / imgRatio;
+        }
+        dx = (cols - dw) / 2;
+        dy = (rows - dh) / 2;
+    } else {
+        // По умолчанию (crop): всегда на всю ширину — по вертикали центрируем
+        // в пределах rows (лишнее сверху/снизу обрежется, canvas клипует сам).
+        dw = cols;
+        dh = cols / imgRatio;
+        dx = 0;
+        dy = (rows - dh) / 2;
+    }
 
     offCtx.drawImage(sourceImage, 0, 0, naturalWidth, naturalHeight, dx, dy, dw, dh);
     const { data } = offCtx.getImageData(0, 0, cols, rows);
@@ -109,6 +146,22 @@ function buildPixelData() {
         for (let c = 0; c < cols; c++) {
             const insideImage = c >= dx && c < dx + dw && r >= dy && r < dy + dh;
             if (!insideImage) {
+                // В 'fit' картинка вписана по высоте (dh всегда = rows), так что
+                // по вертикали пустот не бывает — только слева/справа. Вместо
+                // плоской чёрной дыры тянем цвет с ближайшего края картинки на
+                // этой же строке — получается "растянутый" фон, как в Spotify.
+                if (FIT_MODE === 'fit') {
+                    const edgeX = Math.min(Math.max(
+                        c < dx ? Math.round(dx) : Math.round(dx + dw - 1),
+                        0,
+                    ), cols - 1);
+                    const edgeI = (r * cols + edgeX) * 4;
+                    const edgeAlpha = data[edgeI + 3];
+                    if (edgeAlpha > 20) {
+                        row.push({ r: data[edgeI], g: data[edgeI + 1], b: data[edgeI + 2], mode: 'colored' });
+                        continue;
+                    }
+                }
                 row.push({ r: 0, g: 0, b: 0, mode: 'empty' });
                 continue;
             }
@@ -120,7 +173,11 @@ function buildPixelData() {
             const alpha = data[i + 3];
             const brightness = (red + green + blue) / 3;
 
-            let mode = 'fill';
+            // Настоящая прозрачность PNG (alpha низкий) — чёрный, без текста.
+            // Белый фоновый текст только там, где мы это ЗНАЕМ наверняка: пиксель
+            // непрозрачный и по цвету похож на определённый фон картинки (для
+            // JPG/картинок без альфы, см. sampleBackgroundColor).
+            let mode = 'empty';
             if (alpha > 20) {
                 const bgDistance = Math.abs(red - backgroundColor.r)
                     + Math.abs(green - backgroundColor.g)
@@ -250,36 +307,84 @@ function onSourceReady(source) {
     start();
 }
 
-// ?v=... — чтобы браузер не подсовывал закэшированную старую картинку,
-// если файл картинки заменили, а адрес страницы остался тем же.
-const srcWithCacheBust = `${IMAGE_SRC}?v=${Date.now()}`;
+// Общая загрузка источника — принимает либо путь/URL (строка, включая то, что
+// пришло через ?image=...), либо File из <input type="file"> (панель настроек).
+// GIF определяется по расширению .gif в имени файла в обоих случаях.
+function loadSource(fileOrUrl) {
+    const isFile = fileOrUrl instanceof File;
+    const name = isFile ? fileOrUrl.name : fileOrUrl;
+    const isGif = /\.gif$/i.test(name);
 
-if (/\.gif(\?|$)/i.test(IMAGE_SRC)) {
-    fetch(srcWithCacheBust)
-        .then((res) => {
+    const getArrayBuffer = () => (isFile
+        ? fileOrUrl.arrayBuffer()
+        : fetch(`${fileOrUrl}?v=${Date.now()}`).then((res) => {
+            // ?v=... — чтобы браузер не подсовывал закэшированную старую картинку,
+            // если файл заменили, а адрес страницы остался тем же.
             if (!res.ok) throw new Error('image not found');
             return res.arrayBuffer();
-        })
-        .then((buf) => {
-            const gif = decodeGif(buf);
-            gifFrames = gif.frames;
-            gifCanvas = document.createElement('canvas');
-            gifCanvas.width = gif.width;
-            gifCanvas.height = gif.height;
-            gifCtx = gifCanvas.getContext('2d');
-            gifCtx.putImageData(gifFrames[0].imageData, 0, 0);
-            onSourceReady(gifCanvas);
-        })
-        .catch(() => {
-            // Картинки нет или GIF не удалось разобрать — просто едет фон из
-            // текста без силуэта.
-            start();
-        });
-} else {
-    const img = new Image();
-    img.onload = () => onSourceReady(img);
-    img.onerror = () => start();
-    img.src = srcWithCacheBust;
+        }));
+
+    if (isGif) {
+        getArrayBuffer()
+            .then((buf) => {
+                const gif = decodeGif(buf);
+                gifFrames = gif.frames;
+                gifFrameIndex = 0;
+                gifElapsedInFrame = 0;
+                gifCanvas = document.createElement('canvas');
+                gifCanvas.width = gif.width;
+                gifCanvas.height = gif.height;
+                gifCtx = gifCanvas.getContext('2d');
+                gifCtx.putImageData(gifFrames[0].imageData, 0, 0);
+                onSourceReady(gifCanvas);
+            })
+            .catch(() => {
+                // Картинки нет или GIF не удалось разобрать — просто едет фон
+                // из текста без силуэта.
+                start();
+            });
+    } else {
+        gifFrames = null; // выключаем анимацию гифки, если раньше показывали её
+        const img = new Image();
+        img.onload = () => onSourceReady(img);
+        img.onerror = () => start();
+        img.src = isFile ? URL.createObjectURL(fileOrUrl) : `${fileOrUrl}?v=${Date.now()}`;
+    }
 }
 
+loadSource(IMAGE_SRC);
+
 window.addEventListener('resize', resizeCanvas);
+
+// Панель настроек (шестерёнка в углу) — картинка/GIF, строки по высоте, скорость
+// текста применяются сразу, без перезагрузки страницы.
+const settingsToggle = document.getElementById('settingsToggle');
+const settingsPanel = document.getElementById('settingsPanel');
+const imageInput = document.getElementById('imageInput');
+const rowsInput = document.getElementById('rowsInput');
+const speedInput = document.getElementById('speedInput');
+
+rowsInput.value = MAX_ROWS;
+speedInput.value = speed;
+
+settingsToggle.addEventListener('click', () => {
+    settingsPanel.hidden = !settingsPanel.hidden;
+});
+
+imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    if (file) loadSource(file);
+});
+
+rowsInput.addEventListener('input', () => {
+    const value = parseInt(rowsInput.value, 10);
+    if (value > 0) {
+        MAX_ROWS = value;
+        resizeCanvas();
+    }
+});
+
+speedInput.addEventListener('input', () => {
+    const value = parseFloat(speedInput.value);
+    if (!Number.isNaN(value)) speed = value;
+});
