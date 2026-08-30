@@ -91,6 +91,7 @@ function pushConfigToWallpaper(includeImage = false) {
         fit: config.fit,
         canvasBg: config.canvasBg,
         imageBg: config.imageBg,
+        offsetY: config.offsetY,
         image,
     });
 }

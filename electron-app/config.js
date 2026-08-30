@@ -10,6 +10,7 @@ const DEFAULTS = {
     imagePath: null,
     canvasBg: '#000000',
     imageBg: null, // null = определять автоматически по углам картинки
+    offsetY: 0, // ручное смещение картинки по вертикали, в строках сетки
 };
 
 const configPath = () => path.join(app.getPath('userData'), 'settings.json');

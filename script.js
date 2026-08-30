@@ -28,6 +28,11 @@ let MAX_ROWS = parseInt(params.get('rows'), 10) || 25;
 // 'fill' — как Fill в Figma: всегда заполняет весь кадр без чёрных полей, обрезается
 //          та сторона, которая лишняя при данных пропорциях (сочетание crop и fit).
 let FIT_MODE = (params.get('fit') || 'crop').toLowerCase();
+
+// Ручное смещение картинки по вертикали (в строках сетки, может быть дробным
+// и отрицательным) — сдвигает картинку вверх/вниз от её обычной позиции для
+// текущего FIT_MODE. ?offsetY=2.5 — сдвинуть на 2.5 строки вниз.
+let verticalOffset = parseFloat(params.get('offsetY')) || 0;
 let offset = 0;
 let speed = parseFloat(params.get('speed')) || 0.15;
 
@@ -157,6 +162,14 @@ function buildPixelData() {
         }
         dx = (cols - dw) / 2;
         dy = (rows - dh) / 2;
+    } else if (FIT_MODE === 'stretch') {
+        // Заполняет ровно всю сетку (cols x rows) без обрезки и без чёрных
+        // полей — ширина и высота обе фиксированы, картинка растягивается,
+        // не сохраняя пропорции (в отличие от fit/fill/crop).
+        dw = cols;
+        dh = rows;
+        dx = 0;
+        dy = 0;
     } else {
         // По умолчанию (crop): всегда на всю ширину — по вертикали центрируем
         // в пределах rows (лишнее сверху/снизу обрежется, canvas клипует сам).
@@ -165,6 +178,8 @@ function buildPixelData() {
         dx = 0;
         dy = (rows - dh) / 2;
     }
+
+    dy += verticalOffset;
 
     offCtx.drawImage(sourceImage, 0, 0, naturalWidth, naturalHeight, dx, dy, dw, dh);
     const { data } = offCtx.getImageData(0, 0, cols, rows);
@@ -175,10 +190,12 @@ function buildPixelData() {
         for (let c = 0; c < cols; c++) {
             const insideImage = c >= dx && c < dx + dw && r >= dy && r < dy + dh;
             if (!insideImage) {
-                // В 'fit' картинка вписана по высоте (dh всегда = rows), так что
-                // по вертикали пустот не бывает — только слева/справа. Вместо
-                // плоской чёрной дыры тянем цвет с ближайшего края картинки на
-                // этой же строке — получается "растянутый" фон, как в Spotify.
+                // В 'fit' картинка по высоте вписана в rows (dh = rows), так что
+                // по вертикали пустот обычно не бывает — только слева/справа
+                // (кроме случая ручного verticalOffset, тогда сверху/снизу
+                // просто обрежется, как в остальных режимах). Вместо плоской
+                // чёрной дыры по бокам тянем цвет с ближайшего края картинки
+                // на этой же строке — получается "растянутый" фон, как в Spotify.
                 if (FIT_MODE === 'fit') {
                     const edgeX = Math.min(Math.max(
                         c < dx ? Math.round(dx) : Math.round(dx + dw - 1),
@@ -402,19 +419,26 @@ const speedInput = document.getElementById('speedInput');
 const canvasBgInput = document.getElementById('canvasBgInput');
 const autoBgColorInput = document.getElementById('autoBgColorInput');
 const imageBgColorInput = document.getElementById('imageBgColorInput');
+const offsetYInput = document.getElementById('offsetYInput');
+const offsetYValue = document.getElementById('offsetYValue');
 
-// Color picker шлёт 'input' на каждое малейшее движение при перетаскивании —
-// десятки событий в секунду. Пересборка pixelData не бесплатна (offscreen canvas
-// + getImageData на всю сетку), поэтому откладываем её, а не гоняем на каждый тик.
+// Color picker и range-слайдер шлют 'input' на каждое малейшее движение —
+// десятки событий в секунду. Пересборка pixelData не бесплатна (offscreen
+// canvas + getImageData на всю сетку), поэтому откладываем её, а не гоняем
+// на каждый тик перетаскивания.
 let bgRebuildTimer = null;
-function applyManualBgColor(hex) {
-    manualBgColorHex = hex;
-    backgroundColor = hexToRgb(manualBgColorHex) || autoBackgroundColor;
+function scheduleRebuild() {
     if (!sourceImage) return;
     clearTimeout(bgRebuildTimer);
     bgRebuildTimer = setTimeout(() => {
         pixelData = buildPixelData();
     }, 60);
+}
+
+function applyManualBgColor(hex) {
+    manualBgColorHex = hex;
+    backgroundColor = hexToRgb(manualBgColorHex) || autoBackgroundColor;
+    scheduleRebuild();
 }
 
 function setCustomText(value) {
@@ -451,6 +475,10 @@ if (window.wallpaperBridge) {
         if ('imageBg' in cfg) {
             applyManualBgColor(cfg.imageBg);
         }
+        if (typeof cfg.offsetY === 'number' && !Number.isNaN(cfg.offsetY)) {
+            verticalOffset = cfg.offsetY;
+            scheduleRebuild();
+        }
         if (cfg.image) {
             loadSource(new File([cfg.image.bytes], cfg.image.name));
         }
@@ -463,6 +491,8 @@ if (window.wallpaperBridge) {
     autoBgColorInput.checked = !manualBgColorHex;
     imageBgColorInput.value = manualBgColorHex || '#ffffff';
     imageBgColorInput.disabled = !manualBgColorHex;
+    offsetYInput.value = verticalOffset;
+    offsetYValue.textContent = verticalOffset;
 
     settingsToggle.addEventListener('click', () => {
         settingsPanel.hidden = !settingsPanel.hidden;
@@ -507,5 +537,11 @@ if (window.wallpaperBridge) {
     imageBgColorInput.addEventListener('input', () => {
         if (autoBgColorInput.checked) return;
         applyManualBgColor(imageBgColorInput.value);
+    });
+
+    offsetYInput.addEventListener('input', () => {
+        verticalOffset = parseFloat(offsetYInput.value);
+        offsetYValue.textContent = verticalOffset;
+        scheduleRebuild();
     });
 }

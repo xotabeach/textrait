@@ -10,6 +10,8 @@ const wallpaperNote = document.getElementById('wallpaperNote');
 const canvasBgInput = document.getElementById('canvasBg');
 const autoImageBgInput = document.getElementById('autoImageBg');
 const imageBgInput = document.getElementById('imageBg');
+const offsetYInput = document.getElementById('offsetY');
+const offsetYValue = document.getElementById('offsetYValue');
 
 async function init() {
     const config = await window.settingsBridge.getConfig();
@@ -27,6 +29,8 @@ async function init() {
     autoImageBgInput.checked = !config.imageBg;
     imageBgInput.value = config.imageBg || '#ffffff';
     imageBgInput.disabled = !config.imageBg;
+    offsetYInput.value = config.offsetY;
+    offsetYValue.textContent = config.offsetY;
 
     const state = await window.settingsBridge.getWallpaperState();
     renderWallpaperState(state);
@@ -78,6 +82,12 @@ autoImageBgInput.addEventListener('change', () => {
 imageBgInput.addEventListener('input', () => {
     if (autoImageBgInput.checked) return;
     window.settingsBridge.update({ imageBg: imageBgInput.value });
+});
+
+offsetYInput.addEventListener('input', () => {
+    const value = parseFloat(offsetYInput.value);
+    offsetYValue.textContent = value;
+    window.settingsBridge.update({ offsetY: value });
 });
 
 pickFileBtn.addEventListener('click', async () => {

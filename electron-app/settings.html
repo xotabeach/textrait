@@ -43,6 +43,7 @@
     background: none;
     cursor: pointer;
   }
+  input[type="range"] { width: 100%; }
   .colorRow { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
   .colorRow > span { color: #ccc; }
   .row { margin-bottom: 12px; }
@@ -83,6 +84,7 @@
   <label><input type="radio" name="fit" value="crop"> crop <small>— во всю ширину, обрезка по высоте</small></label>
   <label><input type="radio" name="fit" value="fit"> fit <small>— целиком по высоте, фон растянут по бокам</small></label>
   <label><input type="radio" name="fit" value="fill"> fill <small>— как Fill в Figma, без чёрных полей</small></label>
+  <label><input type="radio" name="fit" value="stretch"> stretch <small>— растягивает точно под сетку, без обрезки и полей, но с искажением пропорций</small></label>
 </fieldset>
 
 <div class="row">
@@ -93,6 +95,11 @@
 <div class="row">
   <label for="speed">Скорость текста</label>
   <input type="number" id="speed" min="0" step="0.01">
+</div>
+
+<div class="row">
+  <label for="offsetY">Смещение картинки по вертикали (<span id="offsetYValue">0</span>)</label>
+  <input type="range" id="offsetY" min="-30" max="30" step="0.5" value="0">
 </div>
 
 <fieldset>
