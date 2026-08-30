@@ -162,14 +162,6 @@ function buildPixelData() {
         }
         dx = (cols - dw) / 2;
         dy = (rows - dh) / 2;
-    } else if (FIT_MODE === 'stretch') {
-        // Заполняет ровно всю сетку (cols x rows) без обрезки и без чёрных
-        // полей — ширина и высота обе фиксированы, картинка растягивается,
-        // не сохраняя пропорции (в отличие от fit/fill/crop).
-        dw = cols;
-        dh = rows;
-        dx = 0;
-        dy = 0;
     } else {
         // По умолчанию (crop): всегда на всю ширину — по вертикали центрируем
         // в пределах rows (лишнее сверху/снизу обрежется, canvas клипует сам).
@@ -414,6 +406,7 @@ const settingsToggle = document.getElementById('settingsToggle');
 const settingsPanel = document.getElementById('settingsPanel');
 const textInput = document.getElementById('textInput');
 const imageInput = document.getElementById('imageInput');
+const fitInput = document.getElementById('fitInput');
 const rowsInput = document.getElementById('rowsInput');
 const speedInput = document.getElementById('speedInput');
 const canvasBgInput = document.getElementById('canvasBgInput');
@@ -487,6 +480,7 @@ if (window.wallpaperBridge) {
     textInput.value = customText;
     rowsInput.value = MAX_ROWS;
     speedInput.value = speed;
+    fitInput.value = FIT_MODE;
     canvasBgInput.value = canvasBgColor;
     autoBgColorInput.checked = !manualBgColorHex;
     imageBgColorInput.value = manualBgColorHex || '#ffffff';
@@ -505,6 +499,11 @@ if (window.wallpaperBridge) {
     imageInput.addEventListener('change', () => {
         const file = imageInput.files[0];
         if (file) loadSource(file);
+    });
+
+    fitInput.addEventListener('change', () => {
+        FIT_MODE = fitInput.value;
+        if (sourceImage) pixelData = buildPixelData();
     });
 
     rowsInput.addEventListener('input', () => {

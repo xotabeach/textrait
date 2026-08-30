@@ -39,7 +39,7 @@
     display: block;
     margin-bottom: 8px;
   }
-  #settingsPanel input {
+  #settingsPanel input, #settingsPanel select {
     width: 100%;
     box-sizing: border-box;
     margin-top: 2px;
@@ -56,6 +56,13 @@
   </label>
   <label>Картинка или GIF
     <input type="file" id="imageInput" accept="image/*,.gif">
+  </label>
+  <label>Режим вписывания
+    <select id="fitInput">
+      <option value="crop">crop — во всю ширину, обрезка по высоте</option>
+      <option value="fit">fit — по высоте строк, фон из края по бокам</option>
+      <option value="fill">fill — без чёрных полей вообще (как в Figma)</option>
+    </select>
   </label>
   <label>Строк по высоте
     <input type="number" id="rowsInput" min="1" step="1">
