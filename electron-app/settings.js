@@ -1,3 +1,4 @@
+const textInput = document.getElementById('text');
 const rowsInput = document.getElementById('rows');
 const speedInput = document.getElementById('speed');
 const fitRadios = document.querySelectorAll('input[name="fit"]');
@@ -12,6 +13,7 @@ const imageBgInput = document.getElementById('imageBg');
 
 async function init() {
     const config = await window.settingsBridge.getConfig();
+    textInput.value = config.text;
     rowsInput.value = config.rows;
     speedInput.value = config.speed;
     for (const radio of fitRadios) {
@@ -41,6 +43,11 @@ function renderWallpaperState(state) {
     wallpaperToggleBtn.disabled = false;
     wallpaperNote.textContent = '';
 }
+
+textInput.addEventListener('input', () => {
+    const value = textInput.value.trim();
+    if (value) window.settingsBridge.update({ text: value });
+});
 
 rowsInput.addEventListener('input', () => {
     const value = parseInt(rowsInput.value, 10);

@@ -12,8 +12,9 @@ const CHAR_PX = 13;
 const DARK_THRESHOLD = 40;
 const BG_COLOR_THRESHOLD = 40;
 
-const customText = (params.get('text') || 'MIKU').trim().toUpperCase();
-const textPattern = `${customText} `;
+// let, а не const — можно менять на лету через панель настроек.
+let customText = (params.get('text') || 'MIKU').trim().toUpperCase();
+let textPattern = `${customText} `;
 
 // Сколько строк максимум показываем по высоте. Если по CHAR_PX влезает больше —
 // лишнее не рисуется, а остаётся чёрным полем сверху и снизу (блок центрируется).
@@ -394,6 +395,7 @@ window.addEventListener('resize', resizeCanvas);
 // текста применяются сразу, без перезагрузки страницы.
 const settingsToggle = document.getElementById('settingsToggle');
 const settingsPanel = document.getElementById('settingsPanel');
+const textInput = document.getElementById('textInput');
 const imageInput = document.getElementById('imageInput');
 const rowsInput = document.getElementById('rowsInput');
 const speedInput = document.getElementById('speedInput');
@@ -401,10 +403,25 @@ const canvasBgInput = document.getElementById('canvasBgInput');
 const autoBgColorInput = document.getElementById('autoBgColorInput');
 const imageBgColorInput = document.getElementById('imageBgColorInput');
 
+// Color picker шлёт 'input' на каждое малейшее движение при перетаскивании —
+// десятки событий в секунду. Пересборка pixelData не бесплатна (offscreen canvas
+// + getImageData на всю сетку), поэтому откладываем её, а не гоняем на каждый тик.
+let bgRebuildTimer = null;
 function applyManualBgColor(hex) {
     manualBgColorHex = hex;
     backgroundColor = hexToRgb(manualBgColorHex) || autoBackgroundColor;
-    if (sourceImage) pixelData = buildPixelData();
+    if (!sourceImage) return;
+    clearTimeout(bgRebuildTimer);
+    bgRebuildTimer = setTimeout(() => {
+        pixelData = buildPixelData();
+    }, 60);
+}
+
+function setCustomText(value) {
+    const trimmed = (value || '').trim();
+    if (!trimmed) return;
+    customText = trimmed.toUpperCase();
+    textPattern = `${customText} `;
 }
 
 if (window.wallpaperBridge) {
@@ -414,6 +431,9 @@ if (window.wallpaperBridge) {
     settingsPanel.remove();
 
     window.wallpaperBridge.onConfigUpdate((cfg) => {
+        if (typeof cfg.text === 'string') {
+            setCustomText(cfg.text);
+        }
         if (typeof cfg.rows === 'number' && cfg.rows > 0) {
             MAX_ROWS = cfg.rows;
             resizeCanvas();
@@ -436,6 +456,7 @@ if (window.wallpaperBridge) {
         }
     });
 } else {
+    textInput.value = customText;
     rowsInput.value = MAX_ROWS;
     speedInput.value = speed;
     canvasBgInput.value = canvasBgColor;
@@ -445,6 +466,10 @@ if (window.wallpaperBridge) {
 
     settingsToggle.addEventListener('click', () => {
         settingsPanel.hidden = !settingsPanel.hidden;
+    });
+
+    textInput.addEventListener('input', () => {
+        setCustomText(textInput.value);
     });
 
     imageInput.addEventListener('change', () => {

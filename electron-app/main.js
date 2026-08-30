@@ -59,7 +59,7 @@ function createWallpaperWindow() {
     wallpaperWindow.loadFile(path.join(__dirname, '..', 'index.html'));
 
     wallpaperWindow.webContents.on('did-finish-load', () => {
-        pushConfigToWallpaper();
+        pushConfigToWallpaper(true);
     });
 
     wallpaperWindow.on('closed', () => {
@@ -67,11 +67,15 @@ function createWallpaperWindow() {
     });
 }
 
-function pushConfigToWallpaper() {
+// includeImage=true перечитывает файл картинки с диска и пересылает его байты —
+// это дорого (диск + decode GIF на стороне рендерера), поэтому шлём картинку
+// только при первой загрузке окна и когда файл реально сменили (pick-file).
+// Обычные изменения настроек (строки/скорость/режим/цвета) картинку не трогают.
+function pushConfigToWallpaper(includeImage = false) {
     if (!wallpaperWindow) return;
 
     let image = null;
-    if (config.imagePath) {
+    if (includeImage && config.imagePath) {
         try {
             const bytes = fs.readFileSync(config.imagePath);
             image = { name: path.basename(config.imagePath), bytes: new Uint8Array(bytes) };
@@ -81,6 +85,7 @@ function pushConfigToWallpaper() {
     }
 
     wallpaperWindow.webContents.send('config-updated', {
+        text: config.text,
         rows: config.rows,
         speed: config.speed,
         fit: config.fit,
@@ -152,10 +157,22 @@ function buildTrayMenu() {
 
 ipcMain.handle('settings:get', () => config);
 
+// Color picker шлёт 'input' на каждое малейшее движение — при перетаскивании
+// это десятки событий в секунду. Применяем настройку (пуш в окно обоев) сразу,
+// а запись на диск откладываем, чтобы не долбить файловую систему на каждый тик.
+let saveConfigTimer = null;
+function scheduleSaveConfig() {
+    clearTimeout(saveConfigTimer);
+    saveConfigTimer = setTimeout(() => saveConfig(config), 300);
+}
+
 ipcMain.on('settings:update', (_event, partial) => {
     config = { ...config, ...partial };
-    saveConfig(config);
-    pushConfigToWallpaper();
+    scheduleSaveConfig();
+    // Шлём именно partial, а не весь конфиг — иначе рендерер видит "fit" в
+    // каждом пуше (он всегда есть в полном конфиге) и заново перестраивает
+    // pixelData даже когда поменялись только строки или цвет фона обоев.
+    if (wallpaperWindow) wallpaperWindow.webContents.send('config-updated', partial);
 });
 
 ipcMain.handle('settings:pick-file', async () => {
@@ -169,7 +186,7 @@ ipcMain.handle('settings:pick-file', async () => {
     const filePath = result.filePaths[0];
     config = { ...config, imagePath: filePath };
     saveConfig(config);
-    pushConfigToWallpaper();
+    pushConfigToWallpaper(true);
     return { path: filePath };
 });
 

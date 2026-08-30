@@ -3,6 +3,7 @@ const path = require('path');
 const { app } = require('electron');
 
 const DEFAULTS = {
+    text: 'MIKU',
     rows: 25,
     fit: 'crop',
     speed: 0.15,
