@@ -6,5 +6,12 @@
 *.webp
 *.gif
 !screenshot*.png
+!electron-app/build/icon.png
+!electron-app/build/trayTemplate.png
+!electron-app/build/trayTemplate@2x.png
 
 .DS_Store
+
+# Electron-приложение
+electron-app/node_modules/
+electron-app/dist/

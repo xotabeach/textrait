@@ -1,0 +1,14 @@
+{
+  "name": "textrait-wallpaper-app",
+  "version": "0.1.0",
+  "description": "Нативная панель настроек и живые обои для textrait",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

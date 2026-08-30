@@ -26,9 +26,37 @@ let MAX_ROWS = parseInt(params.get('rows'), 10) || 25;
 //          выйти за пределы экрана у широких картинок (это ожидаемо).
 // 'fill' — как Fill в Figma: всегда заполняет весь кадр без чёрных полей, обрезается
 //          та сторона, которая лишняя при данных пропорциях (сочетание crop и fit).
-const FIT_MODE = (params.get('fit') || 'crop').toLowerCase();
+let FIT_MODE = (params.get('fit') || 'crop').toLowerCase();
 let offset = 0;
 let speed = parseFloat(params.get('speed')) || 0.15;
+
+function normalizeHex(value) {
+    if (!value) return null;
+    const hex = value.startsWith('#') ? value : `#${value}`;
+    return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : null;
+}
+
+function hexToRgb(hex) {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return null;
+    const int = parseInt(normalized.slice(1), 16);
+    return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
+}
+
+function rgbToHex({ r, g, b }) {
+    const toHex = (n) => Math.round(n).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+// Цвет фона обоев (за буквами, там где cell.mode === 'hidden'/'empty') — по
+// умолчанию чёрный, можно переопределить через ?canvasBg=112233 или панель.
+let canvasBgColor = normalizeHex(params.get('canvasBg')) || '#000000';
+
+// Цвет для распознавания фона картинки (см. buildPixelData/BG_COLOR_THRESHOLD)
+// по умолчанию берётся автоматически по углам картинки (sampleBackgroundColor).
+// ?imageBg=ffffff — задать вручную вместо авто-определения; null — авто.
+let manualBgColorHex = normalizeHex(params.get('imageBg'));
+let autoBackgroundColor = null;
 
 const canvas = document.getElementById('wallpaper');
 const ctx = canvas.getContext('2d');
@@ -226,8 +254,13 @@ function resizeCanvas() {
 }
 
 function draw() {
+    // Чёрный — всегда база на весь холст. Настраиваемый цвет фона красит только
+    // полосу самих строк (rowOffsetPx..+rows*charHeight) — поля сверху/снизу
+    // от MAX_ROWS остаются чёрными в любом случае, независимо от настройки.
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, cssWidth, cssHeight);
+    ctx.fillStyle = canvasBgColor;
+    ctx.fillRect(0, rowOffsetPx, cssWidth, rows * charHeight);
 
     ctx.font = `bold ${fontSize}px 'Courier New', Courier, monospace`;
     ctx.textBaseline = 'top';
@@ -303,7 +336,8 @@ function start() {
 
 function onSourceReady(source) {
     sourceImage = source;
-    backgroundColor = sampleBackgroundColor(source);
+    autoBackgroundColor = sampleBackgroundColor(source);
+    backgroundColor = hexToRgb(manualBgColorHex) || autoBackgroundColor;
     start();
 }
 
@@ -363,28 +397,90 @@ const settingsPanel = document.getElementById('settingsPanel');
 const imageInput = document.getElementById('imageInput');
 const rowsInput = document.getElementById('rowsInput');
 const speedInput = document.getElementById('speedInput');
+const canvasBgInput = document.getElementById('canvasBgInput');
+const autoBgColorInput = document.getElementById('autoBgColorInput');
+const imageBgColorInput = document.getElementById('imageBgColorInput');
 
-rowsInput.value = MAX_ROWS;
-speedInput.value = speed;
+function applyManualBgColor(hex) {
+    manualBgColorHex = hex;
+    backgroundColor = hexToRgb(manualBgColorHex) || autoBackgroundColor;
+    if (sourceImage) pixelData = buildPixelData();
+}
 
-settingsToggle.addEventListener('click', () => {
-    settingsPanel.hidden = !settingsPanel.hidden;
-});
+if (window.wallpaperBridge) {
+    // Внутри Electron-приложения настройки — отдельное нативное окно (см.
+    // electron-app/), встроенная веб-панель тут не нужна и только мешала бы.
+    settingsToggle.remove();
+    settingsPanel.remove();
 
-imageInput.addEventListener('change', () => {
-    const file = imageInput.files[0];
-    if (file) loadSource(file);
-});
+    window.wallpaperBridge.onConfigUpdate((cfg) => {
+        if (typeof cfg.rows === 'number' && cfg.rows > 0) {
+            MAX_ROWS = cfg.rows;
+            resizeCanvas();
+        }
+        if (typeof cfg.speed === 'number' && !Number.isNaN(cfg.speed)) {
+            speed = cfg.speed;
+        }
+        if (cfg.fit) {
+            FIT_MODE = cfg.fit;
+            if (sourceImage) pixelData = buildPixelData();
+        }
+        if (cfg.canvasBg) {
+            canvasBgColor = cfg.canvasBg;
+        }
+        if ('imageBg' in cfg) {
+            applyManualBgColor(cfg.imageBg);
+        }
+        if (cfg.image) {
+            loadSource(new File([cfg.image.bytes], cfg.image.name));
+        }
+    });
+} else {
+    rowsInput.value = MAX_ROWS;
+    speedInput.value = speed;
+    canvasBgInput.value = canvasBgColor;
+    autoBgColorInput.checked = !manualBgColorHex;
+    imageBgColorInput.value = manualBgColorHex || '#ffffff';
+    imageBgColorInput.disabled = !manualBgColorHex;
 
-rowsInput.addEventListener('input', () => {
-    const value = parseInt(rowsInput.value, 10);
-    if (value > 0) {
-        MAX_ROWS = value;
-        resizeCanvas();
-    }
-});
+    settingsToggle.addEventListener('click', () => {
+        settingsPanel.hidden = !settingsPanel.hidden;
+    });
 
-speedInput.addEventListener('input', () => {
-    const value = parseFloat(speedInput.value);
-    if (!Number.isNaN(value)) speed = value;
-});
+    imageInput.addEventListener('change', () => {
+        const file = imageInput.files[0];
+        if (file) loadSource(file);
+    });
+
+    rowsInput.addEventListener('input', () => {
+        const value = parseInt(rowsInput.value, 10);
+        if (value > 0) {
+            MAX_ROWS = value;
+            resizeCanvas();
+        }
+    });
+
+    speedInput.addEventListener('input', () => {
+        const value = parseFloat(speedInput.value);
+        if (!Number.isNaN(value)) speed = value;
+    });
+
+    canvasBgInput.addEventListener('input', () => {
+        canvasBgColor = canvasBgInput.value;
+    });
+
+    autoBgColorInput.addEventListener('change', () => {
+        imageBgColorInput.disabled = autoBgColorInput.checked;
+        if (!autoBgColorInput.checked) {
+            // Стартуем с текущего авто-определённого цвета, а не с белого по
+            // умолчанию — проще подправить, чем подбирать с нуля.
+            imageBgColorInput.value = rgbToHex(autoBackgroundColor || { r: 255, g: 255, b: 255 });
+        }
+        applyManualBgColor(autoBgColorInput.checked ? null : imageBgColorInput.value);
+    });
+
+    imageBgColorInput.addEventListener('input', () => {
+        if (autoBgColorInput.checked) return;
+        applyManualBgColor(imageBgColorInput.value);
+    });
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Настройки обоев</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: #161616;
+    color: #eee;
+    font: 13px/1.4 -apple-system, 'Segoe UI', sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  fieldset {
+    border: 1px solid #333;
+    border-radius: 6px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+  }
+  legend { padding: 0 4px; color: #aaa; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  label { display: flex; align-items: center; gap: 6px; margin: 6px 0; cursor: pointer; }
+  label small { color: #888; font-weight: normal; }
+  input[type="number"] {
+    width: 100%;
+    background: #222;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    color: #eee;
+    padding: 6px 8px;
+    font: inherit;
+  }
+  input[type="color"] {
+    width: 36px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+  }
+  .colorRow { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
+  .colorRow > span { color: #ccc; }
+  .row { margin-bottom: 12px; }
+  .row > label:first-child { display: block; margin-bottom: 4px; color: #ccc; }
+  button {
+    width: 100%;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    background: #2f6fed;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #3d7bf5; }
+  button.secondary { background: #333; }
+  button.secondary:hover { background: #3f3f3f; }
+  #filePath { display: block; margin-top: 6px; color: #888; font-size: 11px; word-break: break-all; }
+  #wallpaperToggleWrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #wallpaperNote { color: #888; font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h2>Картинка</h2>
+<div class="row">
+  <button id="pickFileBtn">Выбрать файл (PNG / JPG / GIF)…</button>
+  <span id="filePath">Файл не выбран — используется картинка по умолчанию</span>
+</div>
+
+<fieldset>
+  <legend>Режим вписывания</legend>
+  <label><input type="radio" name="fit" value="crop"> crop <small>— во всю ширину, обрезка по высоте</small></label>
+  <label><input type="radio" name="fit" value="fit"> fit <small>— целиком по высоте, фон растянут по бокам</small></label>
+  <label><input type="radio" name="fit" value="fill"> fill <small>— как Fill в Figma, без чёрных полей</small></label>
+</fieldset>
+
+<div class="row">
+  <label for="rows">Строк по высоте</label>
+  <input type="number" id="rows" min="1" step="1">
+</div>
+
+<div class="row">
+  <label for="speed">Скорость текста</label>
+  <input type="number" id="speed" min="0" step="0.01">
+</div>
+
+<fieldset>
+  <legend>Цвета</legend>
+  <div class="colorRow">
+    <span>Фон обоев</span>
+    <input type="color" id="canvasBg">
+  </div>
+  <label><input type="checkbox" id="autoImageBg"> Цвет фона картинки — автоматически</label>
+  <div class="colorRow">
+    <span>Цвет фона картинки</span>
+    <input type="color" id="imageBg">
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Обои</legend>
+  <div id="wallpaperToggleWrap">
+    <span id="wallpaperStatus">…</span>
+    <button id="wallpaperToggleBtn" class="secondary">Переключить</button>
+  </div>
+  <div id="wallpaperNote"></div>
+</fieldset>
+
+<script src="settings.js"></script>
+</body>
+</html>
